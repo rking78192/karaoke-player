@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#14080a">
+  <title>Karaoke Player</title>
+  <style>
+    :root {
+      --bg0: #14080a;
+      --bg1: #1c1014;
+      --bg2: #0c1a12;
+      --gold: #ffd65a;
+      --gold-soft: #ffe99a;
+      --cream: #fff6e0;
+      --muted: rgba(255, 242, 220, 0.42);
+      --dim: rgba(255, 242, 220, 0.28);
+      --card: rgba(20, 8, 10, 0.72);
+      --line: rgba(255, 214, 90, 0.28);
+      --danger: #ff8a7a;
+      --ok: #9dffc0;
+      --shadow: 0 1px 0 rgba(0,0,0,.45), 0 8px 28px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      height: 100dvh;
+      background: #14080a;
+      color: var(--cream);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button, .btn, #drop, #seek, #lyrics, a {
+      touch-action: manipulation;
+    }
+    body {
+      background:
+        radial-gradient(1200px 700px at 15% -10%, rgba(90, 16, 20, 0.85), transparent 55%),
+        radial-gradient(1000px 800px at 110% 20%, rgba(12, 70, 36, 0.55), transparent 50%),
+        radial-gradient(900px 600px at 50% 120%, rgba(80, 10, 18, 0.7), transparent 55%),
+        linear-gradient(165deg, #1a0a0c 0%, #0d1610 50%, #2a0c10 100%);
+    }
+    #snow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .flake {
+      position: absolute;
+      top: -8%;
+      color: rgba(255,255,255,0.72);
+      text-shadow: 0 0 8px rgba(255,255,255,0.25);
+      animation: fall linear infinite;
+      user-select: none;
+    }
+    @keyframes fall {
+      0%   { transform: translateY(0) rotate(0deg); }
+      100% { transform: translateY(115vh) rotate(240deg); }
+    }
+    .screen {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      width: 100%;
+    }
+    .hidden { display: none !important; }
+
+    /* ---- Setup ---- */
+    #setup {
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+      overflow: auto;
+    }
+    .wrap {
+      width: min(820px, 100%);
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    header.brand {
+      text-align: center;
+      padding-top: 8px;
+    }
+    header.brand h1 {
+      margin: 0;
+      font-size: clamp(1.6rem, 4vw, 2.4rem);
+      letter-spacing: 0.04em;
+      font-weight: 750;
+      color: var(--gold);
+      text-shadow: var(--shadow);
+    }
+    header.brand p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px 18px 18px;
+      backdrop-filter: blur(10px);
+      box-shadow: var(--shadow);
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: 700;
+    }
+    #drop {
+      display: block;
+      border: 1.5px dashed rgba(255, 214, 90, 0.45);
+      border-radius: 14px;
+      padding: 22px 16px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(255, 214, 90, 0.05);
+      transition: background .15s, border-color .15s;
+    }
+    #drop:hover, #drop.drag {
+      background: rgba(255, 214, 90, 0.14);
+      border-color: var(--gold);
+    }
+    #drop .big { font-size: 1.05rem; font-weight: 650; }
+    #drop .sub, #file-meta {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    #file-meta.ready { color: var(--ok); }
+    #lyrics {
+      width: 100%;
+      min-height: 200px;
+      resize: vertical;
+      background: rgba(0,0,0,0.35);
+      color: var(--cream);
+      border: 1px solid rgba(255,214,90,0.22);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font: 1rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      outline: none;
+    }
+    #lyrics:focus { border-color: var(--gold); }
+    #lyrics::placeholder { color: rgba(255,242,220,0.38); }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    button, .btn {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 14px 18px;
+      min-height: 48px;
+      font: 650 1rem/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+      cursor: pointer;
+      color: #1a1000;
+      background: var(--gold);
+      box-shadow: var(--shadow);
+    }
+    button:hover { filter: brightness(1.06); }
+    button:active { transform: translateY(1px); }
+    button.secondary {
+      background: rgba(255,255,255,0.1);
+      color: var(--cream);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    button.ghost {
+      background: transparent;
+      color: var(--cream);
+      border: 1px solid rgba(255,255,255,0.18);
+      box-shadow: none;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: none;
+      transform: none;
+    }
+    .notice {
+      min-height: 1.3em;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .notice.ok { color: var(--ok); }
+    .notice.err { color: var(--danger); }
+    .help {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.55;
+      margin: 0;
+    }
+    .help ol { margin: 8px 0 0; padding-left: 1.2em; }
+    .help li { margin: 0 0 6px; }
+    .help kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(0,0,0,0.35);
+      color: var(--cream);
+      font-size: 0.85em;
+    }
+
+    /* ---- Stage ---- */
+    #stage {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      cursor: pointer;
+    }
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px 0;
+      flex-shrink: 0;
+      z-index: 3;
+    }
+    #topbar .spacer { flex: 1; }
+    .badge {
+      font-size: 0.75rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-weight: 750;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(255,214,90,0.3);
+      color: var(--gold);
+    }
+    .badge.rec { color: #ffb4a8; border-color: rgba(255,120,100,0.45); }
+    #lyrics-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 12px 6vw 16px;
+      gap: 2.2vh;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .line {
+      max-width: 92vw;
+      width: 100%;
+      text-wrap: balance;
+      word-break: break-word;
+    }
+    #prev-line {
+      font-size: clamp(1.05rem, 2.6vw, 2.15rem);
+      color: var(--dim);
+      min-height: 1.25em;
+      font-weight: 550;
+    }
+    #curr-line {
+      font-size: clamp(2.1rem, 5.6vw, 5.4rem);
+      line-height: 1.15;
+      font-weight: 800;
+      color: var(--gold);
+      text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 10px 36px rgba(0,0,0,.5), 0 0 24px rgba(255,214,90,.25);
+      min-height: 1.2em;
+      letter-spacing: -0.02em;
+    }
+    #curr-line.waiting {
+      color: var(--cream);
+      text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 20px rgba(255,255,255,.15);
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    #curr-line.note {
+      color: var(--gold-soft);
+      font-weight: 600;
+      font-size: clamp(3rem, 8vw, 7rem);
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.62; }
+    }
+    #next-line, #next2-line {
+      font-size: clamp(1.15rem, 3vw, 2.5rem);
+      color: var(--muted);
+      min-height: 1.2em;
+      font-weight: 600;
+    }
+    #next2-line { color: var(--dim); font-size: clamp(1rem, 2.4vw, 2rem); }
+    #hint {
+      margin-top: 1vh;
+      color: var(--muted);
+      font-size: clamp(0.85rem, 1.6vw, 1.05rem);
+      min-height: 1.2em;
+    }
+    #controls {
+      flex-shrink: 0;
+      padding: 8px 18px max(16px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: linear-gradient(to top, rgba(0,0,0,0.62), rgba(0,0,0,0.2) 70%, transparent);
+      opacity: 1;
+      transition: opacity .25s;
+      z-index: 3;
+    }
+    #controls.idle { opacity: 0; pointer-events: none; }
+    #stage:hover #controls, #controls:focus-within, #controls.show { opacity: 1; pointer-events: auto; }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    #playpause {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      font-size: 1.3rem;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    #seek {
+      flex: 1;
+      accent-color: var(--gold);
+      height: 8px;
+      cursor: pointer;
+    }
+    #time {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.92rem;
+      color: var(--cream);
+      min-width: 8.4em;
+      text-align: right;
+    }
+    #status-line {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    #btn-paste {
+      width: 100%;
+      font-size: 1.25rem;
+      padding: 18px 16px;
+      margin-bottom: 10px;
+    }
+    .big-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .big-actions button {
+      flex: 1 1 220px;
+      font-size: 1.2rem;
+      padding: 18px 16px;
+    }
+    #preset-note {
+      margin-top: 8px;
+      font-size: 0.92rem;
+      color: var(--ok);
+      min-height: 1.2em;
+    }
+    details.adv { margin: 0; }
+    details.adv summary {
+      cursor: pointer;
+      color: var(--gold);
+      font-size: 0.82rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    input[type="file"].file-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+      opacity: 0;
+    }
+    html.maximized, body.maximized {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    #stage.maximized {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      height: var(--vvh, 100dvh);
+      z-index: 30;
+    }
+    @media (max-width: 600px) {
+      #lyrics { min-height: 140px; }
+      .card { padding: 14px; }
+      #btn-paste, .big-actions button { min-height: 56px; font-size: 1.2rem; }
+      button { min-height: 48px; }
+      #drop { padding: 28px 16px; }
+      #setup { padding-left: 14px; padding-right: 14px; }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      header.brand { padding-top: 0; }
+      header.brand h1 { font-size: 1.35rem; }
+      header.brand p { display: none; }
+      #lyrics { min-height: 72px; }
+      #btn-paste { padding: 12px; min-height: 48px; margin-bottom: 8px; }
+      .big-actions button { padding: 12px; min-height: 48px; }
+      .card { padding: 10px 12px; }
+      .wrap { gap: 10px; }
+      #curr-line { font-size: clamp(1.5rem, 8vh, 3.4rem); }
+      #curr-line.note { font-size: clamp(2rem, 10vh, 4.5rem); }
+      #prev-line { font-size: clamp(0.85rem, 3.6vh, 1.4rem); }
+      #next-line { font-size: clamp(0.95rem, 4.2vh, 1.7rem); }
+      #next2-line { font-size: clamp(0.8rem, 3.2vh, 1.3rem); }
+      #lyrics-stage { gap: 0.8vh; padding: 4px 4vw 6px; }
+      #topbar { padding: max(6px, env(safe-area-inset-top)) 12px 0; }
+      #controls { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    }
+  </style>
+</head>
+<body>
+  <div id="snow" aria-hidden="true"></div>
+
+  <section id="setup" class="screen" aria-label="Setup">
+    <div class="wrap">
+      <header class="brand">
+        <h1>Karaoke Player</h1>
+        <p>Works on a phone or TV. Load a song you own, paste lyrics, then play.</p>
+      </header>
+
+      <div class="card">
+        <h2>Step 1 - Choose the song</h2>
+        <label id="drop" for="file-audio">
+          <div class="big">Tap to choose an audio file, or drop one here</div>
+          <div class="sub">MP3, M4A, WAV, and other audio files work. On a phone, pick the song from Files or your music app.</div>
+          <div id="file-meta"></div>
+        </label>
+        <div id="preset-note"></div>
+      </div>
+
+      <div class="card">
+        <h2>Step 2 - Paste the lyrics</h2>
+        <button type="button" id="btn-paste">Paste lyrics</button>
+        <textarea id="lyrics" placeholder="Paste lyrics here, one line per row" spellcheck="false"></textarea>
+        <div id="lyrics-count" class="help" style="margin-top:6px"></div>
+      </div>
+
+      <div class="card">
+        <h2>Step 3 - Sing</h2>
+        <div class="big-actions">
+          <button type="button" id="btn-play">Play</button>
+          <button type="button" id="btn-play-fs" class="secondary">Play full screen</button>
+        </div>
+      </div>
+      <div id="notice" class="notice" role="status"></div>
+
+      <div class="card">
+        <details class="adv">
+          <summary>Advanced: record your own timing</summary>
+          <div class="actions">
+            <button type="button" id="btn-record" class="secondary">Record timing</button>
+            <button type="button" id="btn-manual" class="secondary">Manual</button>
+            <button type="button" id="btn-export" class="ghost">Export timings</button>
+            <button type="button" id="btn-import" class="ghost">Import timings</button>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>How to use</h2>
+        <div class="help">
+          <ol>
+            <li>Choose your MP3. If it is the built-in song, its timing loads automatically.</li>
+            <li>Copy the lyrics from the lyrics page (select all lyric text), then click <strong>Paste lyrics</strong> or paste into the box.</li>
+            <li>Press <strong>Play</strong> or <strong>Play full screen</strong>. For any other song, open Advanced, click Record timing, and tap the screen when each line starts (Space or the right arrow also marks; Backspace or the left arrow undoes). A blank line or a line starting with <kbd>#</kbd> shows a music note.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="stage" class="screen hidden" aria-label="Karaoke stage">
+    <div id="topbar">
+      <button type="button" id="btn-back" class="secondary">Back</button>
+      <span id="mode-badge" class="badge">Play</span>
+      <div class="spacer"></div>
+      <button type="button" id="btn-fs" class="ghost">Fullscreen</button>
+    </div>
+    <div id="lyrics-stage">
+      <div id="prev-line" class="line"></div>
+      <div id="curr-line" class="line"></div>
+      <div id="next-line" class="line"></div>
+      <div id="next2-line" class="line"></div>
+      <div id="hint"></div>
+    </div>
+    <div id="controls">
+      <div class="row">
+        <button type="button" id="playpause" aria-label="Play or pause">▶</button>
+        <input id="seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="Seek">
+        <div id="time">0:00 / 0:00</div>
+      </div>
+      <div id="status-line"></div>
+    </div>
+  </section>
+
+  <audio id="audio" preload="auto"></audio>
+  <input id="file-audio" class="file-hidden" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" autocomplete="off">
+  <input id="file-json" class="file-hidden" type="file" accept="application/json,.json">
+
+  <script>
+  (function () {
+    "use strict";
+
+    var STORE = "karaoke-player-v1";
+    var audio = document.getElementById("audio");
+    var setup = document.getElementById("setup");
+    var stage = document.getElementById("stage");
+    var drop = document.getElementById("drop");
+    var fileAudio = document.getElementById("file-audio");
+    var fileJson = document.getElementById("file-json");
+    var lyricsEl = document.getElementById("lyrics");
+    var fileMeta = document.getElementById("file-meta");
+    var notice = document.getElementById("notice");
+    var prevLine = document.getElementById("prev-line");
+    var currLine = document.getElementById("curr-line");
+    var nextLine = document.getElementById("next-line");
+    var next2Line = document.getElementById("next2-line");
+    var hint = document.getElementById("hint");
+    var modeBadge = document.getElementById("mode-badge");
+    var controls = document.getElementById("controls");
+    var playpause = document.getElementById("playpause");
+    var seek = document.getElementById("seek");
+    var timeEl = document.getElementById("time");
+    var statusLine = document.getElementById("status-line");
+
+    /* Timing preset: start time in seconds for each pasted line, in order. Numbers only. */
+    var PRESET = {
+      fileName: "christmas_creed.mp3",
+      duration: 157.4,
+      tolerance: 3,
+      endAt: 124.6,
+      times: [12.47, 18.23, 26.59, 31.91, 39.53, 42.37, 46.43, 49.29, 52.47, 56.91, 59.69, 67.21, 73.99, 78.71, 82.45, 85.77, 91.55, 93.49, 95.71, 99.71, 106.93, 111.45, 113.37, 116.55, 120.45]
+    };
+
+    var state = {
+      custom: false,
+      presetMatch: false,
+      presetApplied: false,
+      warn: "",
+      fileName: "",
+      objectUrl: "",
+      lines: [],
+      timings: [],
+      mode: "play", /* play | record | manual */
+      recIndex: 0,
+      manualIndex: 0,
+      seeking: false,
+      hideTimer: 0
+    };
+
+    function makeSnow() {
+      var root = document.getElementById("snow");
+      var n = 36;
+      for (var i = 0; i < n; i++) {
+        var s = document.createElement("span");
+        s.className = "flake";
+        s.textContent = i % 5 === 0 ? "✦" : "❄";
+        s.style.left = (Math.random() * 100).toFixed(2) + "%";
+        s.style.fontSize = (8 + Math.random() * 16).toFixed(1) + "px";
+        s.style.opacity = (0.18 + Math.random() * 0.5).toFixed(2);
+        s.style.animationDuration = (9 + Math.random() * 14).toFixed(2) + "s";
+        s.style.animationDelay = (-Math.random() * 20).toFixed(2) + "s";
+        root.appendChild(s);
+      }
+    }
+
+    function showNotice(msg, kind) {
+      notice.textContent = msg || "";
+      notice.className = "notice" + (kind ? " " + kind : "");
+    }
+
+    function parseLines(text) {
+      var raw = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      raw = raw.replace(/\n+$/, "");
+      if (!raw.length) return [];
+      return raw.split("\n");
+    }
+
+    function displayText(line) {
+      if (line == null) return "";
+      var t = String(line).replace(/^\s+|\s+$/g, "");
+      if (!t || t.charAt(0) === "#") return "♪";
+      return t;
+    }
+
+    function isBreak(line) {
+      var t = String(line || "").replace(/^\s+|\s+$/g, "");
+      return !t || t.charAt(0) === "#";
+    }
+
+    function loadStore() {
+      try {
+        var raw = localStorage.getItem(STORE);
+        if (!raw) return {};
+        var data = JSON.parse(raw);
+        return data && typeof data === "object" ? data : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveStore(all) {
+      try { localStorage.setItem(STORE, JSON.stringify(all)); }
+      catch (e) { showNotice("Could not save in this browser.", "err"); }
+    }
+
+    function persist() {
+      if (!state.fileName) return;
+      var all = loadStore();
+      all[state.fileName] = {
+        lyrics: lyricsEl.value,
+        timings: state.timings.slice(),
+        custom: !!state.custom
+      };
+      saveStore(all);
+    }
+
+    function restoreForFile(name) {
+      var all = loadStore();
+      var rec = all[name];
+      if (!rec) return false;
+      if (typeof rec.lyrics === "string" && rec.lyrics.length) {
+        lyricsEl.value = rec.lyrics;
+      }
+      state.custom = !!rec.custom;
+      state.timings = state.custom && Array.isArray(rec.timings) ? rec.timings.slice() : [];
+      return true;
+    }
+
+    function fmt(t) {
+      if (!isFinite(t) || t < 0) t = 0;
+      var m = Math.floor(t / 60);
+      var s = Math.floor(t % 60);
+      return m + ":" + String(s).padStart(2, "0");
+    }
+
+    function setAudioFile(file) {
+      if (!file) return;
+      state.fileName = file.name || "audio";
+      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+      state.objectUrl = URL.createObjectURL(file);
+      audio.src = state.objectUrl;
+      audio.load();
+      state.custom = false;
+      state.timings = [];
+      state.presetApplied = false;
+      state.warn = "";
+      state.presetMatch = nameMatchesPreset(state.fileName);
+      var restored = restoreForFile(state.fileName);
+      updatePresetNote();
+      updateCount();
+      fileMeta.textContent = state.fileName + (file.size ? " · " + (file.size / 1048576).toFixed(1) + " MB" : "");
+      fileMeta.className = "ready";
+      if (restored) {
+        var n = state.timings.filter(function (x) { return typeof x === "number"; }).length;
+        showNotice("Loaded saved lyrics and " + n + " timing" + (n === 1 ? "" : "s") + " for this file.", "ok");
+      } else {
+        showNotice("Loaded " + state.fileName + ". Paste lyrics if you have not already.", "ok");
+      }
+    }
+
+    function nameMatchesPreset(name) {
+      return String(name || "").toLowerCase().replace(/\s+/g, "_") === PRESET.fileName;
+    }
+
+    function durationMatchesPreset() {
+      var d = audio.duration;
+      return isFinite(d) && Math.abs(d - PRESET.duration) <= PRESET.tolerance;
+    }
+
+    function updatePresetNote() {
+      var el = document.getElementById("preset-note");
+      if (!el) return;
+      el.textContent = state.presetMatch && !state.custom
+        ? "Built-in timing found for this song. Just paste the lyrics and press Play."
+        : "";
+    }
+
+    function normalizeLyricsText(text) {
+      return String(text || "").replace(/\r\n?/g, "\n").split("\n")
+        .map(function (l) { return l.replace(/^\s+|\s+$/g, ""); })
+        .filter(function (l) { return l.length > 0; })
+        .join("\n");
+    }
+
+    function updateCount() {
+      var el = document.getElementById("lyrics-count");
+      if (!el) return;
+      var n = state.presetMatch ? normalizeLyricsText(lyricsEl.value).split("\n").filter(Boolean).length
+        : parseLines(lyricsEl.value).length;
+      el.textContent = n ? (n + " line" + (n === 1 ? "" : "s")) : "";
+    }
+
+    /* Map preset times in order onto whatever lines were pasted. */
+    function applyPreset() {
+      var norm = normalizeLyricsText(lyricsEl.value);
+      if (norm !== lyricsEl.value) lyricsEl.value = norm;
+      syncLinesFromText();
+      var n = state.lines.length;
+      var p = PRESET.times.length;
+      state.timings = PRESET.times.slice(0, n);
+      state.presetApplied = true;
+      state.custom = false;
+      state.warn = "";
+      if (n !== p) {
+        state.warn = "Your lyrics have " + n + " lines; the built-in timing expects " + p + ". Timing may drift. Use Advanced > Record timing to fix.";
+        showNotice(state.warn, "err");
+      } else {
+        showNotice("Built-in timing applied to " + n + " lines.", "ok");
+      }
+      persist();
+    }
+
+    function pasteFromClipboard() {
+      function focusFallback() {
+        lyricsEl.focus();
+        showNotice("Your browser blocked clipboard access. Click the box and press Ctrl+V (or Cmd+V / long-press Paste).", "err");
+      }
+      if (!navigator.clipboard || !navigator.clipboard.readText) { focusFallback(); return; }
+      navigator.clipboard.readText().then(function (txt) {
+        if (!txt || !txt.trim()) { showNotice("The clipboard is empty. Copy the lyrics first.", "err"); return; }
+        lyricsEl.value = state.presetMatch ? normalizeLyricsText(txt) : txt.replace(/\r\n?/g, "\n");
+        syncLinesFromText();
+        updateCount();
+        persist();
+        showNotice("Pasted " + state.lines.length + " lines.", "ok");
+      }).catch(focusFallback);
+    }
+
+    function syncLinesFromText() {
+      state.lines = parseLines(lyricsEl.value);
+    }
+
+    function timingsUsable() {
+      return state.timings.length > 0 && state.timings.some(function (t) { return typeof t === "number"; });
+    }
+
+    function canStart(needTimings) {
+      if (!state.fileName || !audio.src) {
+        showNotice("Choose an audio file first.", "err");
+        return false;
+      }
+      syncLinesFromText();
+      if (!state.lines.length) {
+        showNotice("Paste lyrics first, one line per row.", "err");
+        return false;
+      }
+      if (needTimings && (state.presetMatch || durationMatchesPreset()) && !state.custom) {
+        state.presetMatch = true;
+        applyPreset();
+      }
+      if (needTimings && !timingsUsable()) {
+        showNotice("No timing yet. Open Advanced and Record timing, or use Manual mode.", "err");
+        return false;
+      }
+      return true;
+    }
+
+    function enterStage(mode) {
+      state.mode = mode;
+      state.recIndex = 0;
+      state.manualIndex = 0;
+      if (mode === "record") { state.timings = []; state.custom = true; state.presetApplied = false; state.warn = ""; }
+      setup.classList.add("hidden");
+      stage.classList.remove("hidden");
+      modeBadge.textContent = mode === "record" ? "Record" : (mode === "manual" ? "Manual" : "Play");
+      modeBadge.className = "badge" + (mode === "record" ? " rec" : "");
+      hint.textContent = mode === "record"
+        ? "Tap, Space, or → when this line starts. ← or Backspace undoes."
+        : (mode === "manual" ? "Tap, Space, or → to advance. ← goes back." : (state.warn || ""));
+      render();
+      updateTime();
+      showControls(true);
+      try { if (document.activeElement) document.activeElement.blur(); } catch (e1) {}
+      try {
+        var p = audio.play();
+        if (p && p.catch) p.catch(function () { /* autoplay blocked; use play button */ });
+      } catch (e) {}
+    }
+
+    function fsElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function isMaximized() {
+      return document.documentElement.classList.contains("maximized") || !!fsElement();
+    }
+
+    function fitVisualViewport() {
+      var vv = window.visualViewport;
+      var h = vv ? vv.height : (window.innerHeight || 0);
+      document.documentElement.style.setProperty("--vvh", h + "px");
+      if (stage.classList.contains("maximized") && vv) {
+        stage.style.top = (vv.offsetTop || 0) + "px";
+        stage.style.height = h + "px";
+      } else {
+        stage.style.top = "";
+        stage.style.height = "";
+      }
+    }
+
+    function updateFsLabel() {
+      var btn = document.getElementById("btn-fs");
+      if (btn) btn.textContent = isMaximized() ? "Exit full screen" : "Fullscreen";
+    }
+
+    function enterMaximize() {
+      document.documentElement.classList.add("maximized");
+      document.body.classList.add("maximized");
+      stage.classList.add("maximized");
+      updateFsLabel();
+      fitVisualViewport();
+      try { window.scrollTo(0, 1); } catch (e1) {}
+      var el = document.documentElement;
+      var fn = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (fn) {
+        try {
+          var r = fn.call(el);
+          if (r && r.catch) r.catch(function () { /* iOS often rejects; CSS maximize still applies */ });
+        } catch (e2) {}
+      }
+    }
+
+    function leaveMaximize() {
+      document.documentElement.classList.remove("maximized");
+      document.body.classList.remove("maximized");
+      stage.classList.remove("maximized");
+      fitVisualViewport();
+      updateFsLabel();
+      var ev = document.exitFullscreen || document.webkitExitFullscreen;
+      if (ev && fsElement()) {
+        try {
+          var r = ev.call(document);
+          if (r && r.catch) r.catch(function () {});
+        } catch (e3) {}
+      }
+    }
+
+    function leaveStage() {
+      audio.pause();
+      leaveMaximize();
+      setup.classList.remove("hidden");
+      stage.classList.add("hidden");
+      persist();
+    }
+
+    function lineIndexForTime(t) {
+      var ts = state.timings;
+      if (!ts.length) return -1;
+      if (typeof ts[0] !== "number" || t < ts[0]) return -1;
+      var i = 0;
+      for (var j = 0; j < ts.length; j++) {
+        if (typeof ts[j] === "number" && ts[j] <= t) i = j;
+        else if (typeof ts[j] !== "number") break;
+        else break;
+      }
+      return i;
+    }
+
+    function currentIndex() {
+      if (state.mode === "record") return state.recIndex;
+      if (state.mode === "manual") return state.manualIndex;
+      return lineIndexForTime(audio.currentTime);
+    }
+
+    function setLineEl(el, text, isCurrent, waiting) {
+      el.textContent = text || "";
+      if (el === currLine) {
+        currLine.className = "line" + (waiting ? " waiting" : "") + (text === "♪" && !waiting ? " note" : "");
+      }
+    }
+
+    function render() {
+      var lines = state.lines;
+      var i = currentIndex();
+      var waiting = state.mode === "record" && i < lines.length;
+      var curr = "";
+      var prev = "";
+      var next = "";
+      var next2 = "";
+
+      if (state.mode === "play" && i < 0) {
+        curr = "♪";
+        next = lines[0] ? displayText(lines[0]) : "";
+        next2 = lines[1] ? displayText(lines[1]) : "";
+        hint.textContent = audio.currentTime > 0 || !audio.paused ? (state.warn || "") : "Press play to start.";
+      } else if (i < 0) {
+        curr = lines[0] ? displayText(lines[0]) : "♪";
+        next = lines[1] ? displayText(lines[1]) : "";
+        next2 = lines[2] ? displayText(lines[2]) : "";
+      } else {
+        if (i >= lines.length) i = Math.max(0, lines.length - 1);
+        prev = i > 0 ? displayText(lines[i - 1]) : "";
+        curr = lines[i] != null ? displayText(lines[i]) : "";
+        next = lines[i + 1] != null ? displayText(lines[i + 1]) : "";
+        next2 = lines[i + 2] != null ? displayText(lines[i + 2]) : "";
+        if (state.mode === "play" && state.presetApplied && !state.custom &&
+            i === PRESET.times.length - 1 && audio.currentTime > PRESET.endAt) {
+          prev = curr; curr = "♪"; next = ""; next2 = "";
+        }
+      }
+
+      setLineEl(prevLine, prev, false, false);
+      setLineEl(currLine, curr, true, waiting && state.mode === "record");
+      setLineEl(nextLine, next, false, false);
+      setLineEl(next2Line, next2, false, false);
+
+      if (state.mode === "record") {
+        var total = lines.length;
+        if (state.recIndex >= total) {
+          statusLine.textContent = "All " + total + " lines marked. Timings saved.";
+          hint.textContent = "Recording complete. Press Back, then Play.";
+          currLine.classList.remove("waiting");
+        } else {
+          statusLine.textContent = "Mark line " + (state.recIndex + 1) + " of " + total;
+        }
+      } else if (state.mode === "manual") {
+        statusLine.textContent = "Line " + Math.min(i + 1, lines.length) + " of " + lines.length;
+      } else {
+        var marked = state.timings.length;
+        statusLine.textContent = (i >= 0 ? ("Line " + (i + 1) + " of " + lines.length) : "Intro") +
+          " · " + marked + " timed";
+      }
+
+      playpause.textContent = audio.paused ? "▶" : "❚❚";
+      playpause.setAttribute("aria-label", audio.paused ? "Play" : "Pause");
+    }
+
+    function updateTime() {
+      var d = isFinite(audio.duration) ? audio.duration : 0;
+      var t = audio.currentTime || 0;
+      if (!state.seeking) {
+        seek.max = d || 0;
+        seek.value = t;
+      }
+      timeEl.textContent = fmt(t) + " / " + fmt(d);
+    }
+
+    function markLine() {
+      if (state.mode !== "record") return;
+      if (state.recIndex >= state.lines.length) return;
+      var t = audio.currentTime || 0;
+      if (state.timings.length) {
+        var last = state.timings[state.timings.length - 1];
+        if (typeof last === "number" && t < last) t = last;
+      }
+      state.custom = true;
+      state.timings[state.recIndex] = Math.round(t * 1000) / 1000;
+      state.recIndex += 1;
+      persist();
+      render();
+    }
+
+    function undoMark() {
+      if (state.mode === "record") {
+        if (state.recIndex <= 0) return;
+        state.recIndex -= 1;
+        state.timings.pop();
+        persist();
+        render();
+      } else if (state.mode === "manual") {
+        state.manualIndex = Math.max(0, state.manualIndex - 1);
+        render();
+      }
+    }
+
+    function advanceManual() {
+      if (state.mode !== "manual") return;
+      if (state.manualIndex < state.lines.length - 1) state.manualIndex += 1;
+      render();
+    }
+
+    function togglePlay() {
+      if (audio.paused) {
+        var p = audio.play();
+        if (p && p.catch) p.catch(function () {});
+      } else {
+        audio.pause();
+      }
+    }
+
+    function showControls(force) {
+      controls.classList.remove("idle");
+      if (state.hideTimer) clearTimeout(state.hideTimer);
+      if (force === "keep") return;
+      state.hideTimer = setTimeout(function () {
+        if (!audio.paused) controls.classList.add("idle");
+      }, 2800);
+    }
+
+    function onStageActivate(e) {
+      if (e && e.target && e.target.closest && e.target.closest("#controls, #topbar")) return;
+      if (state.mode === "record") markLine();
+      else if (state.mode === "manual") advanceManual();
+      else togglePlay();
+    }
+
+    /* ---- Events ---- */
+    drop.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileAudio.click(); }
+    });
+    ["dragenter", "dragover"].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) {
+        e.preventDefault();
+        drop.classList.add("drag");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) {
+        e.preventDefault();
+        drop.classList.remove("drag");
+      });
+    });
+    drop.addEventListener("drop", function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) setAudioFile(f);
+    });
+    fileAudio.addEventListener("change", function () {
+      if (fileAudio.files && fileAudio.files[0]) setAudioFile(fileAudio.files[0]);
+      fileAudio.value = "";
+    });
+
+    document.getElementById("btn-paste").addEventListener("click", pasteFromClipboard);
+    document.getElementById("btn-play-fs").addEventListener("click", function () {
+      if (!canStart(true)) return;
+      enterStage("play");
+      enterMaximize();
+    });
+    lyricsEl.addEventListener("input", function () { updateCount(); });
+    lyricsEl.addEventListener("paste", function () {
+      setTimeout(function () {
+        if (state.presetMatch) lyricsEl.value = normalizeLyricsText(lyricsEl.value);
+        syncLinesFromText();
+        updateCount();
+        persist();
+      }, 0);
+    });
+    document.getElementById("btn-record").addEventListener("click", function () {
+      if (!canStart(false)) return;
+      if (timingsUsable() && !confirm("Replace the existing timings and start recording from the beginning?")) return;
+      enterStage("record");
+    });
+    document.getElementById("btn-play").addEventListener("click", function () {
+      if (!canStart(true)) return;
+      enterStage("play");
+    });
+    document.getElementById("btn-manual").addEventListener("click", function () {
+      if (!canStart(false)) return;
+      enterStage("manual");
+    });
+    document.getElementById("btn-back").addEventListener("click", function (e) {
+      e.stopPropagation();
+      leaveStage();
+    });
+    document.getElementById("btn-fs").addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (isMaximized()) leaveMaximize();
+      else enterMaximize();
+    });
+
+    document.getElementById("btn-export").addEventListener("click", function () {
+      syncLinesFromText();
+      if (!state.lines.length && !timingsUsable()) {
+        showNotice("Nothing to export yet.", "err");
+        return;
+      }
+      var payload = {
+        version: 1,
+        audioFileName: state.fileName || "",
+        lyrics: lyricsEl.value,
+        timings: state.timings.slice()
+      };
+      var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      var a = document.createElement("a");
+      var base = (state.fileName || "karaoke").replace(/\.[^.]+$/, "");
+      a.href = URL.createObjectURL(blob);
+      a.download = "karaoke-timings-" + base + ".json";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        URL.revokeObjectURL(a.href);
+        a.remove();
+      }, 500);
+      showNotice("Exported timings.", "ok");
+    });
+
+    document.getElementById("btn-import").addEventListener("click", function () { fileJson.click(); });
+    fileJson.addEventListener("change", function () {
+      var f = fileJson.files && fileJson.files[0];
+      fileJson.value = "";
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var data = JSON.parse(String(reader.result || ""));
+          if (!data || typeof data !== "object") throw new Error("Invalid file");
+          if (typeof data.lyrics === "string") lyricsEl.value = data.lyrics;
+          state.timings = Array.isArray(data.timings) ? data.timings.filter(function (t) {
+            return typeof t === "number" && isFinite(t);
+          }) : [];
+          state.custom = true;
+          state.presetApplied = false;
+          state.warn = "";
+          syncLinesFromText();
+          persist();
+          var n = state.timings.length;
+          showNotice("Imported " + n + " timing" + (n === 1 ? "" : "s") + ".", "ok");
+        } catch (err) {
+          showNotice("Could not read that timings file.", "err");
+        }
+      };
+      reader.readAsText(f);
+    });
+
+    playpause.addEventListener("click", function (e) {
+      e.stopPropagation();
+      togglePlay();
+    });
+    seek.addEventListener("pointerdown", function () { state.seeking = true; });
+    seek.addEventListener("input", function () {
+      state.seeking = true;
+      timeEl.textContent = fmt(Number(seek.value)) + " / " + fmt(audio.duration || 0);
+    });
+    function commitSeek() {
+      audio.currentTime = Number(seek.value) || 0;
+      state.seeking = false;
+      render();
+      updateTime();
+    }
+    seek.addEventListener("change", commitSeek);
+    seek.addEventListener("pointerup", commitSeek);
+    seek.addEventListener("click", function (e) { e.stopPropagation(); });
+
+    stage.addEventListener("click", onStageActivate);
+    stage.addEventListener("mousemove", function () { showControls(); });
+    stage.addEventListener("touchstart", function () { showControls(); }, { passive: true });
+
+    audio.addEventListener("timeupdate", function () {
+      updateTime();
+      if (state.mode === "play") render();
+    });
+    audio.addEventListener("play", function () { render(); showControls(); });
+    audio.addEventListener("pause", function () { render(); controls.classList.remove("idle"); });
+    audio.addEventListener("ended", function () { render(); controls.classList.remove("idle"); });
+    audio.addEventListener("loadedmetadata", function () {
+      updateTime();
+      var d = audio.duration;
+      if (state.fileName && isFinite(d) && !state.presetMatch && durationMatchesPreset()) {
+        state.presetMatch = true;
+        updatePresetNote();
+        updateCount();
+      }
+      if (state.fileName && isFinite(d)) {
+        fileMeta.textContent = state.fileName + " · " + fmt(d);
+        fileMeta.className = "ready";
+      }
+    });
+    audio.addEventListener("error", function () {
+      showNotice("Could not play that audio file.", "err");
+    });
+
+    lyricsEl.addEventListener("change", function () {
+      syncLinesFromText();
+      persist();
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (setup.contains(e.target) && (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT")) return;
+      if (stage.classList.contains("hidden")) return;
+      var k = e.key;
+      if (k === " " || k === "ArrowRight" || k === "Right") {
+        e.preventDefault();
+        if (state.mode === "record") markLine();
+        else if (state.mode === "manual") advanceManual();
+        else if (k === " ") togglePlay();
+        else audio.currentTime = Math.min((audio.currentTime || 0) + 5, audio.duration || 0);
+      } else if (k === "Backspace" || k === "ArrowLeft" || k === "Left") {
+        e.preventDefault();
+        if (state.mode === "record" || state.mode === "manual") undoMark();
+        else audio.currentTime = Math.max((audio.currentTime || 0) - 5, 0);
+      } else if (k === "p" || k === "P" || k === "k" || k === "K") {
+        e.preventDefault();
+        togglePlay();
+      } else if (k === "Escape") {
+        leaveStage();
+      } else if (k === "f" || k === "F") {
+        document.getElementById("btn-fs").click();
+      }
+    });
+
+    function onFsChange() {
+      if (!fsElement()) {
+        /* Native FS exited (gesture, or iOS no-op). Keep CSS maximize if we entered it on purpose? Exit both so Back/Escape stay consistent. */
+        document.documentElement.classList.remove("maximized");
+        document.body.classList.remove("maximized");
+        stage.classList.remove("maximized");
+        fitVisualViewport();
+      }
+      updateFsLabel();
+    }
+    document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", fitVisualViewport);
+      window.visualViewport.addEventListener("scroll", fitVisualViewport);
+    }
+    window.addEventListener("resize", fitVisualViewport);
+    fitVisualViewport();
+
+    window.addEventListener("beforeunload", function () { persist(); });
+
+    makeSnow();
+    showNotice("");
+  })();
+  </script>
+</body>
+</html>
